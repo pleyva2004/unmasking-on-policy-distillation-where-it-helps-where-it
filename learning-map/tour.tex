@@ -1,0 +1,137 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\title{Tour --- Unmasking On-Policy Distillation Learning Map}
+\author{Stage 7 Build}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{1. Reader's contract}
+
+This tour is a guided walk through the learning map for the paper
+\emph{Unmasking On-Policy Distillation: Where It Helps, Where It Hurts, and
+Why} (Armandpour et al., 2026). It is written for a reader who has touched
+policy gradients once or twice but is not necessarily fluent in the GRPO
+line of work. You will spend roughly 45--60 minutes reading and another
+20--30 minutes running the paired code witnesses. By the end you should be
+able to:
+
+\begin{itemize}[leftmargin=*]
+  \item explain the per-state success probability $p^\star$ and its Bellman
+    recursion;
+  \item derive the ideal per-token gradient and recognise it inside any
+    popular on-policy distillation objective;
+  \item describe the alignment-score machinery as a per-token sign-agreement
+    test;
+  \item name the four headline empirical claims and connect each to a slice of
+    the 8-cell teacher-configuration grid;
+  \item pick one of the four improvement proposals and run its code witness.
+\end{itemize}
+
+\textbf{Entry-point table:}
+
+\begin{tabular}{ll}
+  \hline
+  Reader & Suggested path \\
+  \hline
+  Skim & \texttt{tour.md} only. \\
+  Code first & \texttt{paper/code/06-alignment-score.py}, then \texttt{improvements/code/02-soft-alignment-gate.py}. \\
+  Math first & \texttt{paper/concepts/03-ideal-per-token-gradient.md}, 04, 05, 06. \\
+  Empirical first & \texttt{paper/concepts/09-failing-rollout-reliability.md} onward. \\
+  \hline
+\end{tabular}
+
+\section*{2. Foundations walk}
+
+Topologically ordered foundation prereqs. Each link points at a stable
+math-foundations concept page; the one-liner explains why this paper needs it.
+
+\begin{enumerate}[leftmargin=*]
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/19-probability-measures/README.md}{F19 --- probability measures}.
+    Provides the sample-space machinery for ``a rollout is a draw from $\pi_\theta$''. Without it $p^\star$ is just a number with no carrier.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/22-random-variables/README.md}{F22 --- random variables}.
+    The terminal verifier $r(y_{0:T})$ and the per-token alignment $\mathrm{align}_t$ are random variables; the paper takes expectations of both.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/24-pdf/README.md}{F24 --- probability density functions}.
+    The softmax policy is a discrete pmf parameterised by logits; the paper differentiates through it.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/25-expectation/README.md}{F25 --- expectation}.
+    The whole framework is built around $E[r \mid s_t]$. The Bellman recursion for $p^\star$ is a tower law applied to this expectation.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/14-gradient-jacobian/README.md}{F14 --- gradient and Jacobian}.
+    To derive the ideal gradient we differentiate $p^\star$ through the softmax; the softmax Jacobian identity $\partial \pi(a) / \partial \ell(b) = \pi(a)(\mathbf{1}[a=b] - \pi(b))$ is the workhorse.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/37-cross-entropy/README.md}{F37 --- cross-entropy}.
+    The OPSD loss family is built on cross-entropy and its variants; recognising the family makes the local-structure result (p05) inevitable.
+  \item \href{https://github.com/pleyva2004/math-foundations/blob/main/concepts/38-kl-divergence/README.md}{F38 --- KL divergence}.
+    GKD uses forward KL, MiniLLM uses reverse KL; the alignment score evaluates how their gradients relate to the ideal.
+\end{enumerate}
+
+\section*{3. Paper concepts walk}
+
+In topological order; each line points at the concept file and the relevant
+section of \texttt{02-math-deep-dive.md}.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{p01 token-level MDP.} The setup: causal LM as a finite-horizon MDP with binary verifier reward. \emph{Section 1.}
+  \item \textbf{p02 success probability.} Define $p^\star(s_t) = E_{y_{t:T}}[r]$ and derive its Bellman recursion. \emph{Section 2.}
+  \item \textbf{p03 ideal per-token gradient.} Differentiate $p^\star$ through the softmax; obtain $g^{\mathrm{ideal}}(a) = \pi(a)(p^\star(s + a) - p^\star(s))$. \emph{Section 2.}
+  \item \textbf{p04 Dr. GRPO is unbiased.} Taking expectation over $y_t$ and the rollout tail recovers $g^{\mathrm{ideal}}$. \emph{Section 3.}
+  \item \textbf{p05 distillation local structure.} Every OPSD gradient has the form $w_t \cdot (\mathbf{1}[a = y_t] - \pi(a))$. \emph{Section 4.}
+  \item \textbf{p06 alignment score.} The cosine between $g^{\mathrm{ideal}}$ and $g^X$ collapses to a sign-agreement test on $w_t$. \emph{Section 4.}
+  \item \textbf{p07 targeted-rollout algorithm.} Exponential depth windows make $p^\star$ estimation $O(B)$ regardless of $T$. \emph{Section 5.}
+  \item \textbf{p08 teacher configurations.} The 8-cell grid over $\{$self, external$\} \times \{$raw, summary$\} \times \{$1C0W, 1C1W$\}$. \emph{Section 6.}
+  \item \textbf{p09 failing rollouts reliable.} The universal claim: alignment is sharp when the student is failing. \emph{Section 6, finding 1.}
+  \item \textbf{p10 capacity x context.} Summary helps 1.7B, hurts 0.6B; the interaction is real. \emph{Section 6, finding 2.}
+  \item \textbf{p11 comprehensibility hypothesis.} Privileged context only helps if the student can parse it. \emph{Section 6, finding 2.}
+  \item \textbf{p12 no universal recipe.} Best teacher configuration shifts with task. \emph{Section 6, finding 3.}
+\end{enumerate}
+
+\section*{4. Improvements walk}
+
+Four improvement proposals; each has a validation mode and a validation file.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{i01 finite-rollout bias.} \emph{Validation: PROOF.} Quantify the
+    $O(1/M)$ bias of the MC $p^\star$ estimator and propose a small-$M$
+    correction. Validation lives in \texttt{proofs/finite-rollout-bias.tex}
+    and in \texttt{improvements/code/01-finite-rollout-bias.py} (empirical
+    decay).
+  \item \textbf{i02 soft alignment gate.} \emph{Validation: MEASUREMENT.} Use
+    $\sigma(\alpha \cdot \mathrm{align}_t)$ as a per-token weight on the OPSD
+    loss. Validation: the \texttt{measure()} function in
+    \texttt{improvements/code/02-soft-alignment-gate.py} returns the gate
+    statistics used by \texttt{tour.ipynb}.
+  \item \textbf{i03 cross-task teacher transfer.} \emph{Validation:
+    MEASUREMENT.} Predict per-task teacher rank from a small probe set.
+    Validation: Spearman rank correlation in
+    \texttt{improvements/code/03-cross-task-teacher-transfer.py}.
+  \item \textbf{i04 alignment as constrained RL.} \emph{Validation: PROOF.}
+    Recover the soft gate as the Lagrangian relaxation of a per-token
+    alignment constraint; $\alpha$ is the dual multiplier. Validation:
+    primal-dual convergence in
+    \texttt{improvements/code/04-alignment-as-constrained-rl.py}.
+\end{enumerate}
+
+\section*{5. What to do next}
+
+\begin{itemize}[leftmargin=*]
+  \item Run all 16 code files once. Each should print interpretable output in
+    under 30 seconds.
+  \item Pick one paper concept and write a one-paragraph summary in your own
+    words. Compare against \texttt{01-interview-prep.md} to spot gaps.
+  \item Pick one improvement proposal and extend the code witness: for
+    example, extend the soft-gate \texttt{measure()} to sweep $\alpha$ and
+    $N$ simultaneously, then plot the trade-off.
+  \item Cross-check the alignment-score implementation in
+    \texttt{paper/code/06-alignment-score.py} against the formula in
+    \texttt{02-math-deep-dive.md} Section 4.
+  \item Re-read the Notation Key in \texttt{02-math-deep-dive.md}; everything
+    in this map maps cleanly back to those symbols.
+\end{itemize}
+
+\end{document}

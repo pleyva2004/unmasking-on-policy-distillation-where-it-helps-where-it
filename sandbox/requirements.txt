@@ -1,0 +1,20 @@
+# ============================================================================
+# Sandbox requirements — "Unmasking On-Policy Distillation" study
+# ============================================================================
+#
+# Level-1 scripts (CPU only):
+#   - toy_alignment.py
+#   - tiny_lm_alignment.py
+# Need only numpy. matplotlib is optional (used for the reward-curve plot).
+numpy>=1.24
+matplotlib>=3.5            # optional; scripts no-op if missing
+
+# ----------------------------------------------------------------------------
+# Level-2 scripts (require a GPU for good performance, but parse + smoke on CPU):
+#   - torch_alignment.py
+#   - real_qwen_alignment.py
+# ----------------------------------------------------------------------------
+torch>=2.4                 # both torch scripts
+transformers>=4.45         # real_qwen_alignment.py only
+accelerate>=1.0            # real_qwen_alignment.py only
+peft>=0.12                 # real_qwen_alignment.py --train (optional)

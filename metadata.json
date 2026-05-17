@@ -1,0 +1,48 @@
+{
+  "title": "Unmasking On-Policy Distillation: Where It Helps, Where It Hurts, and Why",
+  "authors": [
+    "Armandpour, Mohammadreza",
+    "Ilhan, Fatih",
+    "Harrison, David",
+    "Jaiswal, Ajay",
+    "Hoang, Duc N. M",
+    "Faghri, Fartash",
+    "Zhang, Yizhe",
+    "Cho, Minsik",
+    "Farajtabar, Mehrdad"
+  ],
+  "arxiv_id": "2605.10889",
+  "abs_url": "https://arxiv.org/abs/2605.10889",
+  "pdf_url": "https://arxiv.org/pdf/2605.10889",
+  "published": "2026/05/11",
+  "subjects": "Machine Learning (cs.LG); Artificial Intelligence (cs.AI)",
+  "abstract": "On-policy distillation offers dense, per-token supervision for training reasoning models; however, it remains unclear under which conditions this signal is beneficial and under which it is detrimental. Which teacher model should be used, and in the case of self-distillation, which specific context should serve as the supervisory signal? Does the optimal choice vary from one token to the next? At present, addressing these questions typically requires costly training runs whose aggregate performance metrics obscure the dynamics at the level of individual tokens. We introduce a training-free diagnostic framework that operates at the highest resolution: per token, per question, and per teacher. We derive an ideal per-node gradient defined as the parameter update that maximally increases the student&#39;s probability of success. We then develop a scalable targeted-rollout algorithm to estimate this gradient efficiently, even for long chains of intermediate thoughts. The gradient alignment score, defined as the cosine similarity between this ideal gradient and any given distillation gradient, quantifies the extent to which a particular configuration approximates the ideal signal. Across a range of self-distillation settings and external teacher models, we observe that distillation guidance exhibits substantially higher alignment with the ideal on incorrect rollouts than on correct ones, where the student already performs well and the teacher&#39;s signal tends to become noisy. Furthermore, we find that the optimal distillation context depends jointly on the student model&#39;s capacity and the target task, and that no single universally effective configuration emerges. These findings motivate the use of per-task, per-token diagnostic analyses for distillation.",
+  "date_studied": "2026-05-17",
+  "slug": "unmasking-on-policy-distillation-where-it-helps-where-it",
+  "hardware_tier": "tier_mid_gpu",
+  "hardware_tier_description": "Discrete GPU 8-23 GB (NVIDIA GeForce RTX 4070 Laptop GPU)",
+  "hardware_summary": {
+    "os": {
+      "system": "Linux",
+      "release": "6.6.114.1-microsoft-standard-WSL2",
+      "machine": "x86_64",
+      "is_wsl": true,
+      "is_mac": false,
+      "is_linux": true
+    },
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13950HX",
+    "ram_gb": null,
+    "gpu": {
+      "vendor": "NVIDIA",
+      "name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "vram_mb": 8188,
+      "vram_gb": 8.0,
+      "is_unified": false,
+      "gpu_count": 1
+    }
+  },
+  "stages_completed": [
+    "00-ingest",
+    "00.0-hardware"
+  ]
+}

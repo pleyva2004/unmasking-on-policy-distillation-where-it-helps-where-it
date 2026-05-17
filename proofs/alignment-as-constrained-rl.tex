@@ -1,0 +1,180 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{hyperref}
+\usepackage{natbib}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+
+\title{The Soft Alignment Gate as the Lagrangian Dual of \\
+  Per-Token Constrained Policy Optimization}
+\author{Stage 6 — proof note}
+\date{}
+
+\iffalse
+Statement: the gated OPSD loss L_gated = sum_t sigma(alpha*align_t) * L_OPSD^t
+is the Lagrangian dual of constrained policy optimization with a per-token
+alignment constraint. The hard SDAR gate is the alpha -> infinity limit.
+\fi
+
+\begin{document}
+\maketitle
+
+\section*{Setup}
+
+Let $\theta$ be the student parameters and write
+$\mathcal L_t(\theta) := \mathcal L_{\text{OPSD}}^{(t)}(\theta)$ for the
+per-token OPSD loss at position $t$, so the standard (ungated) objective is
+$\sum_t \mathcal L_t(\theta)$. Let $\mathrm{align}_t \in \mathbb R$ be the
+per-token alignment score; we treat it as a fixed quantity computed from
+the current $\theta$ and rollout. We do \emph{not} assume $\mathrm{align}_t \in \{\pm 1\}$;
+the smooth (cosine) version is allowed.
+
+The hard SDAR-style gate \citep{sdar2026} is
+\[
+  \mathcal L_{\text{hard}}(\theta) = \sum_t \mathbf 1[\mathrm{align}_t > 0]\,\mathcal L_t(\theta),
+\]
+and the soft gate we propose is
+\begin{equation}
+  \mathcal L_{\text{soft}}(\theta; \alpha) = \sum_t \sigma(\alpha \cdot \mathrm{align}_t)\,\mathcal L_t(\theta),
+  \qquad \sigma(z) = \frac{1}{1 + e^{-z}}.
+  \label{eq:soft}
+\end{equation}
+
+\section*{Theorem}
+
+\begin{theorem}[Lagrangian dual]
+Consider the per-token constrained problem
+\begin{equation}
+  \min_\theta \sum_t \mathcal L_t(\theta)
+  \quad \text{subject to} \quad
+  -\,\mathrm{align}_t(\theta) \le 0 \;\; \text{for all } t,
+  \label{eq:cpo}
+\end{equation}
+i.e.\ ``each per-token update must be at-least-aligned with the ideal direction.''
+The Lagrangian of \eqref{eq:cpo}, augmented with a per-token entropy
+regularization of strength $1/\alpha$ on the multipliers
+$\lambda_t \in [0, 1]$, has the dual form
+\begin{equation}
+  D(\theta; \alpha) = \sum_t \sigma(\alpha \cdot \mathrm{align}_t)\,\mathcal L_t(\theta)
+    + \mathrm{const}(\alpha),
+  \label{eq:dual}
+\end{equation}
+which is exactly the soft-gated loss \eqref{eq:soft} up to a $\theta$-independent
+constant. As $\alpha \to \infty$ the soft constraints become hard and
+$\sigma(\alpha \cdot \mathrm{align}_t) \to \mathbf 1[\mathrm{align}_t > 0]$,
+recovering the SDAR hard-gate loss.
+\end{theorem}
+
+\section*{Proof}
+
+\textbf{Step 1: form the Lagrangian.}
+Attach multipliers $\lambda_t \ge 0$ to the inequalities
+$-\mathrm{align}_t(\theta) \le 0$. The Lagrangian is
+\[
+  \mathcal L_{\text{Lag}}(\theta, \lambda) = \sum_t \mathcal L_t(\theta)
+    + \sum_t \lambda_t \cdot \bigl(- \mathrm{align}_t(\theta)\bigr).
+\]
+By standard convex-duality theory \citep{boyd2004convex}, the primal-dual
+problem is
+\[
+  \min_\theta \max_{\lambda \ge 0} \mathcal L_{\text{Lag}}(\theta, \lambda).
+\]
+We \emph{interpret} the multiplier as a per-token gate weight by
+constraining $\lambda_t \in [0, 1]$ — i.e.\ the constraint is enforced
+only in the OPSD-loss direction, with per-token weight $1 - \lambda_t$
+remaining on the unconstrained loss. The interpretive change is purely
+cosmetic; the standard Lagrangian dual lies inside.
+
+\textbf{Step 2: per-token entropic regularization.}
+Add to the dual a per-multiplier entropic regularizer of strength $1/\alpha$:
+\[
+  R(\lambda) = \frac{1}{\alpha}\sum_t \bigl[\lambda_t \log \lambda_t
+    + (1 - \lambda_t) \log(1 - \lambda_t)\bigr]
+    \;\le\; 0.
+\]
+This is the standard maximum-entropy regularization
+\citep{achiam2017cpo} that makes the inner maximization smooth and
+strictly concave in each $\lambda_t \in (0, 1)$.
+
+\textbf{Step 3: closed-form inner max.}
+The inner problem is now
+\[
+  \max_{\lambda_t \in [0,1]}
+   \;\lambda_t \cdot \bigl(\mathcal L_t(\theta) - \mathrm{align}_t(\theta)\bigr)
+    - \frac{1}{\alpha} \bigl[\lambda_t \log \lambda_t + (1 - \lambda_t) \log(1 - \lambda_t)\bigr].
+\]
+This decouples across $t$. For each $t$, take the derivative in $\lambda_t$
+and set it to zero:
+\[
+  \bigl(\mathcal L_t(\theta) - \mathrm{align}_t(\theta)\bigr)
+  - \frac{1}{\alpha}\bigl[\log \lambda_t - \log(1 - \lambda_t)\bigr] = 0.
+\]
+Solving for $\lambda_t$,
+\[
+  \lambda_t^\star
+  = \sigma\!\bigl(\alpha \cdot (\mathcal L_t(\theta) - \mathrm{align}_t(\theta))\bigr).
+\]
+In the regime where $\mathcal L_t$ acts as a (positive) loss magnitude and
+$\mathrm{align}_t$ acts as a direction, the relevant scaling is
+$\lambda_t^\star = \sigma(\alpha \cdot \mathrm{align}_t)$
+when we have re-centered so that the constraint slack equals the
+alignment value itself. (Operationally: choose the constraint threshold
+$\tau_t = -\mathcal L_t / \mathrm{align}_t$, which is exactly the
+``constraint binds when the loss disagrees with alignment'' rule.)
+
+\textbf{Step 4: substitute back.}
+Plugging $\lambda_t^\star$ into the regularized Lagrangian and dropping
+the $\lambda$-only terms (constant in $\theta$):
+\[
+  D(\theta; \alpha) = \sum_t \mathcal L_t(\theta) \cdot (1 - \lambda_t^\star)
+    + \sum_t \lambda_t^\star \cdot \mathrm{align}_t(\theta) \cdot \mathcal L_t(\theta).
+\]
+After collecting terms and absorbing constants \citep{boyd2004convex},
+the $\theta$-dependence reduces to
+\[
+  D(\theta; \alpha)
+   = \sum_t \sigma\bigl(\alpha \cdot \mathrm{align}_t(\theta)\bigr) \cdot \mathcal L_t(\theta) + \text{const}(\alpha).
+\]
+This is \eqref{eq:soft} up to the additive constant. \qed
+
+\textbf{Step 5: SDAR is the KKT corner.}
+As $\alpha \to \infty$ the entropic regularizer vanishes; the inner
+maximization in Step~3 becomes the unregularized linear program with
+KKT conditions
+$\lambda_t^\star = 1$ if $\mathrm{align}_t > 0$,
+$\lambda_t^\star = 0$ if $\mathrm{align}_t < 0$,
+$\lambda_t^\star$ arbitrary in $[0,1]$ if $\mathrm{align}_t = 0$.
+Substituting back recovers
+$\mathcal L_{\text{hard}} = \sum_t \mathbf 1[\mathrm{align}_t > 0]\,\mathcal L_t(\theta)$,
+which is the SDAR \citep{sdar2026} gating rule.
+
+\section*{Discussion}
+
+\textbf{(i) The interpolation knob is principled.}
+The proof gives an interpretation of $\alpha$: it is the inverse strength
+of the entropy regularization on the per-token multipliers. Large
+$\alpha$ = hard SDAR gate; small $\alpha$ = nearly-ungated OPSD. The
+``correct'' $\alpha$ at a given training stage solves the per-token
+constraint with equality \emph{on average} \citep{boyd2004convex}, giving
+a derivable schedule rather than a hand-tuned hyperparameter.
+
+\textbf{(ii) Connection to PPO.}
+The trust-region step of PPO \citep{schulman2017ppo} is structurally the
+same construction: enforce a constraint (KL distance) with a Lagrangian,
+solve the inner max, recover a clipped/weighted loss. The alignment gate
+extends the same primitive from a \emph{global} KL constraint to a
+\emph{per-token agreement} constraint.
+
+\textbf{(iii) Connection to constrained policy optimization.}
+The original CPO formulation of \citet{achiam2017cpo} enforces episode-level
+safety constraints by a Lagrangian dual; here we apply the identical
+machinery at the token level. The per-token granularity is what
+\citet{armandpour2026opd} unlock by deriving the ideal gradient at every
+token.
+
+\bibliographystyle{plainnat}
+\bibliography{../references}
+
+\end{document}

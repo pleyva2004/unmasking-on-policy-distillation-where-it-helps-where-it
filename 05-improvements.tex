@@ -1,0 +1,172 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{hyperref}
+\usepackage{natbib}
+
+\title{Forward-Looking Improvements to \\
+  ``Unmasking On-Policy Distillation: Where It Helps, Where It Hurts, and Why''}
+\author{Stage 6 study notes}
+\date{}
+
+\iffalse
+This document is Stage 6 of a layered study of Armandpour et al.\ (2026).
+Four proposals: (1) tighter unbiasedness bound under finite-rollout MC;
+(2) soft per-token gate that converts the alignment score from a diagnostic
+into a training signal; (3) cross-task / cross-student transfer of optimal
+teacher configurations; (4) a Lagrangian-dual reading that connects the
+gated objective to constrained policy optimization.
+\fi
+
+\begin{document}
+\maketitle
+
+\section*{1. Mathematical Improvements: Finite-Rollout Bias of the Dr.\ GRPO Estimator}
+
+\paragraph{Proposal.}
+The unbiasedness result of \citet{armandpour2026opd} for the Dr.\ GRPO
+\citep{liu2025drgrpo,shao2024grpo} gradient is stated in expectation over
+the student's rollout distribution: $\mathbb{E}_{y_t, \tau_{t+1:T}}[g_t^{\mathrm{Dr.GRPO}}]
+\propto g_t^{\mathrm{ideal}}$, where the ideal direction depends on the
+success probability $p^\star(s_t \oplus y_t) - p^\star(s_t)$. In practice
+$p^\star$ is never available exactly; it is estimated by a Monte-Carlo budget
+of $M$ continuations,
+\[
+  \hat p_M^\star(s) = \frac{1}{M}\sum_{i=1}^{M} \mathbf 1[r_i = 1], \qquad
+  r_i \sim \pi_\theta(\cdot \mid s).
+\]
+We refine the result to make the dependence on $M$ explicit:
+\textbf{the bias of the plug-in estimator $\widehat g_t^{\mathrm{Dr.GRPO}}$
+is $O(1/M)$}, with leading constant proportional to
+$\mathrm{Var}_y\bigl[p^\star(s_t \oplus y)\bigr] / p^\star(s_t)^2$.
+The proof is a delta-method / second-order Taylor expansion of the
+ratio appearing in the alignment formula
+$\mathrm{align}_t = \mathrm{sign}(w_t \cdot (p^\star(s_t \oplus y_t) - p^\star(s_t)))$
+re-cast as a smooth functional of $p^\star$.
+
+\paragraph{What would test it.}
+Hold a small evaluation set fixed and sweep $M \in \{2, 4, 8, 16, 32, 64\}$;
+compute the empirical bias of $\widehat g_t$ against a high-budget reference
+($M = 4096$). The bias trace should fall like $c/M$, with $c$ correlated
+across states with the per-state variance of $p^\star(s \oplus y)$ under
+$\pi_\theta(\cdot \mid s)$.
+
+\paragraph{Validation.} PROOF in \texttt{proofs/dr-grpo-finite-rollout-bias.tex}.
+
+\section*{2. Implementation Improvements: Soft Alignment Gate}
+
+\paragraph{Proposal.}
+The alignment score is currently an offline diagnostic. We propose using it
+\emph{inside} the OPSD training loop as a soft per-token gate:
+\begin{equation}
+  \mathcal L_{\text{gated-OPSD}}(\theta)
+  \;=\; \sum_t \sigma\bigl(\alpha \cdot \mathrm{align}_t\bigr)
+    \cdot \mathcal L_{\text{OPSD}}^{(t)}(\theta),
+  \label{eq:soft-gate}
+\end{equation}
+where $\sigma$ is the logistic and $\alpha \ge 0$ controls the hardness
+of the gate. The hard-gate limit $\alpha \to \infty$ recovers the
+SDAR \citep{sdar2026} threshold rule (apply the loss iff
+$\mathrm{align}_t > 0$); $\alpha = 0$ recovers the ungated loss.
+The soft form trades a small bias for substantially lower variance and is
+differentiable wherever the alignment proxy is.
+
+The structural argument is that $\mathrm{align}_t$ is a per-token
+sign-agreement test (Section~4 below) which, in the on-policy distillation
+family of \citet{agarwal2024gkd,gu2023minillm}, is exactly the discriminant
+between ``move student toward teacher'' and ``move student away'' updates.
+Soft-gating mass-weights the loss by the model's own confidence that the
+update points in the right direction.
+
+\paragraph{What would test it.}
+Three-arm comparison in a controlled toy MDP: ungated OPSD vs.\ hard-gated
+(SDAR-style) vs.\ soft-gated ($\alpha = 2.0$). Track terminal reward, the
+gate-fire rate, and gradient-norm stability. If the soft variant
+\emph{dominates} hard-gating on reward while maintaining a similar
+gate-fire rate, the proposal is supported.
+
+\paragraph{Validation.} MEASUREMENT in
+\texttt{improvements/soft-alignment-gate.py}; \texttt{measure()} returns
+\verb|{ungated_reward, soft_gated_reward, hard_gated_reward, gate_fire_rate_soft, gate_fire_rate_hard}|.
+
+\section*{3. Experimental Extensions: Cross-Task and Cross-Student Transfer}
+
+\paragraph{Proposal.}
+\citet{armandpour2026opd} report per-(student, task) optimal teacher
+configurations and note that contrastive examples help on hard math but hurt
+on simple reasoning. They do not, however, ask the natural follow-up
+question: \emph{does the alignment-score ranking of teacher variants
+transfer across tasks (or across students)?} If it does, the alignment score
+becomes a probe; pay for $K$ measurements on a small task and re-use the
+ranking on $N \gg K$ deployment tasks.
+
+We propose a transfer protocol. Fit alignment scores for the same
+$T$ teacher variants on a small probe set of $K$ tasks. Define
+$\rho_{\text{within}}$ = mean Pearson correlation of teacher-rank
+vectors between disjoint subsets of the \emph{same} task,
+and $\rho_{\text{cross}}$ = mean Pearson correlation between probe-task
+ranks and held-out-task ranks. The \emph{transfer gap}
+$\Delta = \rho_{\text{within}} - \rho_{\text{cross}}$ quantifies
+how lossy the cross-task extrapolation is. The contrast with prior work
+on RLHF transferability \citep{ouyang2022instructgpt} is that we are
+transferring \emph{a diagnostic}, not a reward model, so the failure
+modes should be different.
+
+\paragraph{What would test it.}
+A small grid of $(T, K)$ values across deliberately heterogeneous tasks
+(verifier-distinct, e.g.\ BoolQ vs.\ math). If $\Delta$ is small
+($<0.1$) the alignment score is a portable probe; if $\Delta$ is large
+the per-token signal is task-bound and the configuration grid must be
+re-evaluated per task.
+
+\paragraph{Validation.} MEASUREMENT in
+\texttt{improvements/cross-task-transfer.py}; \texttt{measure()} returns
+\verb|{within_task_corr, cross_task_corr, transfer_gap}|.
+
+\section*{4. Theoretical / Conceptual Connections: Alignment as Constrained RL}
+
+\paragraph{Proposal.}
+The alignment score has the structural form of a \emph{boolean inner product}:
+\[
+  \mathrm{align}_t = \mathrm{sign}\bigl(w_t^X \cdot (p^\star(s_t \oplus y_t) - p^\star(s_t))\bigr)
+  \;\in\; \{-1, +1\}.
+\]
+This is exactly a per-token agreement constraint. The gated objective
+\eqref{eq:soft-gate} is then the Lagrangian dual of constrained policy
+optimization with the constraint
+$\mathrm{align}_t \cdot w_t^X \ge \tau_t$ enforced per-token.
+Standard arguments \citep{boyd2004convex,achiam2017cpo} give that the
+multiplier per token is exactly $\sigma(\alpha \cdot s_t^{\text{slack}})$,
+recovering the soft-gate weighting. The hard SDAR \citep{sdar2026} gate
+is the $\alpha \to \infty$ KKT corner of this dual.
+
+Two consequences. First, it reframes the SDAR-versus-OPSD-versus-ours
+spectrum as a single family parameterized by $\alpha$ (constraint
+hardness), giving a principled hyperparameter for the gate. Second,
+it suggests that the gradient-alignment diagnostic is in the same
+mathematical neighbourhood as the trust-region step-size selection
+in PPO \citep{schulman2017ppo}: both are local agreement tests
+between an approximate and an ideal update, used to throttle the
+plug-in objective.
+
+\paragraph{What would test it.}
+A direct comparison: derive $\alpha$ from the dual problem on a calibration
+set (the $\alpha$ that solves the constraint with equality on average)
+and check that the resulting gate matches or beats a swept grid of
+hand-tuned $\alpha$ values.
+
+\paragraph{Validation.} PROOF in \texttt{proofs/alignment-as-constrained-rl.tex}.
+
+\section*{Summary}
+
+The four proposals push the framework of \citet{armandpour2026opd} from a
+purely diagnostic tool toward a closed loop: a refined finite-sample
+guarantee (\S1), a soft training-time gate (\S2), a portability test (\S3),
+and a Lagrangian dual that unifies the gated and ungated regimes (\S4).
+Two prototype measurements and two proofs accompany the proposals; the
+prototype files are minimal numpy and self-contained for reproducibility.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,209 @@
+{
+  "study": "unmasking-on-policy-distillation",
+  "graphs": {
+    "paper": {
+      "nodes": [
+        {
+          "id": "p01",
+          "slug": "token-level-mdp",
+          "title": "Causal LM as a token-level MDP",
+          "graph": "paper",
+          "level": "novice",
+          "prereqs": ["foundations:25-expectation", "foundations:19-probability-measures"],
+          "summary": "Frame causal language modelling as a finite-horizon MDP with deterministic transitions and a terminal verifier reward, then identify the LM softmax as the policy whose logits we will differentiate.",
+          "file_md": "paper/concepts/01-token-level-mdp.md",
+          "file_py": "paper/code/01-token-level-mdp.py"
+        },
+        {
+          "id": "p02",
+          "slug": "success-probability",
+          "title": "The per-state success probability p_star",
+          "graph": "paper",
+          "level": "novice",
+          "prereqs": ["p01", "foundations:25-expectation"],
+          "summary": "Define p_star(s_t) as the student's own expected terminal reward from state s_t and derive its recursion under self-continuation.",
+          "file_md": "paper/concepts/02-success-probability.md",
+          "file_py": "paper/code/02-success-probability.py"
+        },
+        {
+          "id": "p03",
+          "slug": "ideal-per-token-gradient",
+          "title": "The ideal per-token gradient",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p02", "foundations:14-gradient-jacobian"],
+          "summary": "Differentiate p_star through the softmax to obtain g_ideal(a) = pi(a)(p_star(s + a) - p_star(s)), the direction in logit space that most increases success probability.",
+          "file_md": "paper/concepts/03-ideal-per-token-gradient.md",
+          "file_py": "paper/code/03-ideal-per-token-gradient.py"
+        },
+        {
+          "id": "p04",
+          "slug": "dr-grpo-unbiasedness",
+          "title": "Dr. GRPO is unbiased for the ideal",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p03", "foundations:25-expectation"],
+          "summary": "Show that taking expectation over y_t and the remaining rollout recovers g_ideal up to a positive constant.",
+          "file_md": "paper/concepts/04-dr-grpo-unbiasedness.md",
+          "file_py": "paper/code/04-dr-grpo-unbiasedness.py"
+        },
+        {
+          "id": "p05",
+          "slug": "distillation-local-structure",
+          "title": "Distillation objectives share a local structure",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p04", "foundations:38-kl-divergence"],
+          "summary": "Each on-policy distillation objective contributes a per-token gradient w_t * (1[a=y_t] - pi(a)); only the scalar w_t differs across Dr. GRPO, GKD, MiniLLM, ThinkingLab.",
+          "file_md": "paper/concepts/05-distillation-local-structure.md",
+          "file_py": "paper/code/05-distillation-local-structure.py"
+        },
+        {
+          "id": "p06",
+          "slug": "alignment-score",
+          "title": "Alignment score as sign-agreement test",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p05"],
+          "summary": "cos(g_ideal, g_X) collapses to sign(w_t * (p_star(s + y) - p_star(s))). The alignment score is a per-token sign-agreement test on the teacher's preference.",
+          "file_md": "paper/concepts/06-alignment-score.md",
+          "file_py": "paper/code/06-alignment-score.py"
+        },
+        {
+          "id": "p07",
+          "slug": "targeted-rollout-algorithm",
+          "title": "Targeted-rollout algorithm with exponential depth windows",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p02"],
+          "summary": "Allocate a fixed rollout budget B across geometrically-spaced anchor states so per-decade variance is roughly constant; compute is O(B), independent of sequence length.",
+          "file_md": "paper/concepts/07-targeted-rollout-algorithm.md",
+          "file_py": "paper/code/07-targeted-rollout-algorithm.py"
+        },
+        {
+          "id": "p08",
+          "slug": "teacher-configurations",
+          "title": "The 8-configuration cross product",
+          "graph": "paper",
+          "level": "novice",
+          "prereqs": ["p06"],
+          "summary": "Teachers vary along three binary axes: {self, external 32B} x {raw trace, summary} x {1C0W, 1C1W}; the alignment score is computed per cell of this 8-cell grid.",
+          "file_md": "paper/concepts/08-teacher-configurations.md",
+          "file_py": "paper/code/08-teacher-configurations.py"
+        },
+        {
+          "id": "p09",
+          "slug": "failing-rollout-reliability",
+          "title": "Failing rollouts give reliable distillation signal",
+          "graph": "paper",
+          "level": "intermediate",
+          "prereqs": ["p06", "p08"],
+          "summary": "Headline finding: across all teachers and tasks, per-token alignment is sharp on failing rollouts and near-random on succeeding ones.",
+          "file_md": "paper/concepts/09-failing-rollout-reliability.md",
+          "file_py": "paper/code/09-failing-rollout-reliability.py"
+        },
+        {
+          "id": "p10",
+          "slug": "capacity-context-interaction",
+          "title": "Student-capacity x context-design interaction",
+          "graph": "paper",
+          "level": "advanced",
+          "prereqs": ["p09"],
+          "summary": "Summarised context nearly doubles alignment for Qwen3-1.7B but slightly hurts Qwen3-0.6B; external 32B teacher helps small students on simple tasks but hurts on hard math.",
+          "file_md": "paper/concepts/10-capacity-context-interaction.md",
+          "file_py": "paper/code/10-capacity-context-interaction.py"
+        },
+        {
+          "id": "p11",
+          "slug": "comprehensibility-hypothesis",
+          "title": "Comprehensibility hypothesis",
+          "graph": "paper",
+          "level": "advanced",
+          "prereqs": ["p10"],
+          "summary": "Privileged context (summary, external trace) only helps if the student model can actually parse it; otherwise alignment is depressed.",
+          "file_md": "paper/concepts/11-comprehensibility-hypothesis.md",
+          "file_py": "paper/code/11-comprehensibility-hypothesis.py"
+        },
+        {
+          "id": "p12",
+          "slug": "no-universal-recipe",
+          "title": "No universal teacher recipe",
+          "graph": "paper",
+          "level": "advanced",
+          "prereqs": ["p10", "p11"],
+          "summary": "The optimal teacher configuration shifts with task difficulty and student capacity; per-task per-token diagnosis becomes the recommended methodology.",
+          "file_md": "paper/concepts/12-no-universal-recipe.md",
+          "file_py": "paper/code/12-no-universal-recipe.py"
+        }
+      ],
+      "edges": [
+        {"from": "p01", "to": "p02"},
+        {"from": "p02", "to": "p03"},
+        {"from": "p03", "to": "p04"},
+        {"from": "p04", "to": "p05"},
+        {"from": "p05", "to": "p06"},
+        {"from": "p02", "to": "p07"},
+        {"from": "p06", "to": "p08"},
+        {"from": "p06", "to": "p09"},
+        {"from": "p08", "to": "p09"},
+        {"from": "p09", "to": "p10"},
+        {"from": "p10", "to": "p11"},
+        {"from": "p10", "to": "p12"},
+        {"from": "p11", "to": "p12"}
+      ]
+    },
+    "improvements": {
+      "nodes": [
+        {
+          "id": "i01",
+          "slug": "finite-rollout-bias",
+          "title": "Finite-rollout bias of the MC p_star estimator",
+          "graph": "improvements",
+          "level": "advanced",
+          "prereqs": ["p02", "p07", "foundations:25-expectation"],
+          "summary": "Quantify the O(1/M) bias of the Monte Carlo estimator of p_star and propose a small-M correction term.",
+          "file_md": "improvements/concepts/01-finite-rollout-bias.md",
+          "file_py": "improvements/code/01-finite-rollout-bias.py"
+        },
+        {
+          "id": "i02",
+          "slug": "soft-alignment-gate",
+          "title": "Soft alignment gate sigma(alpha * align)",
+          "graph": "improvements",
+          "level": "intermediate",
+          "prereqs": ["p06", "p09"],
+          "summary": "Use sigma(alpha * align_t) as a continuous per-token weight on the OPSD loss, turning measurement into a training-loop intervention.",
+          "file_md": "improvements/concepts/02-soft-alignment-gate.md",
+          "file_py": "improvements/code/02-soft-alignment-gate.py"
+        },
+        {
+          "id": "i03",
+          "slug": "cross-task-teacher-transfer",
+          "title": "Cross-task teacher transfer via probe set",
+          "graph": "improvements",
+          "level": "intermediate",
+          "prereqs": ["p08", "p12"],
+          "summary": "Predict teacher rank on a held-out task from alignment scores on a small probe set, addressing the no-universal-recipe finding.",
+          "file_md": "improvements/concepts/03-cross-task-teacher-transfer.md",
+          "file_py": "improvements/code/03-cross-task-teacher-transfer.py"
+        },
+        {
+          "id": "i04",
+          "slug": "alignment-as-constrained-rl",
+          "title": "Alignment as a constrained RL Lagrangian",
+          "graph": "improvements",
+          "level": "advanced",
+          "prereqs": ["i02", "foundations:38-kl-divergence"],
+          "summary": "Reinterpret the soft gate as the Lagrangian relaxation of a per-token alignment constraint; recover the gate sharpness alpha as the dual multiplier.",
+          "file_md": "improvements/concepts/04-alignment-as-constrained-rl.md",
+          "file_py": "improvements/code/04-alignment-as-constrained-rl.py"
+        }
+      ],
+      "edges": [
+        {"from": "i01", "to": "i02"},
+        {"from": "i02", "to": "i04"},
+        {"from": "i03", "to": "i04"}
+      ]
+    }
+  }
+}

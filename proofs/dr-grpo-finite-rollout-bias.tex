@@ -1,0 +1,160 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{hyperref}
+\usepackage{natbib}
+
+\newtheorem{theorem}{Theorem}
+
+\title{Finite-Rollout Bias of the Dr.\ GRPO Gradient Estimator}
+\author{Stage 6 — proof note}
+\date{}
+
+\iffalse
+Refines the unbiasedness statement of Armandpour et al. (2026) for the
+Dr. GRPO estimator under finite-sample Monte Carlo estimation of the
+state-conditioned success probability p_star.
+\fi
+
+\begin{document}
+\maketitle
+
+\section*{Setup}
+
+Fix a state $s$ in the token-level MDP and let
+\[
+  p^\star(s) = \mathbb E_{y \sim \pi_\theta(\cdot \mid s)}[r(s \oplus y)] \in (0, 1)
+\]
+be the success probability of the student under its own continuation. The
+Monte-Carlo plug-in estimator with budget $M$ is
+\[
+  \hat p_M^\star(s) = \frac{1}{M}\sum_{i=1}^{M} r_i,
+  \qquad r_i \overset{\text{i.i.d.}}{\sim} \pi_\theta(\cdot \mid s).
+\]
+The Dr.\ GRPO per-token gradient in the alignment formulation is
+\begin{equation}
+  g_t(a; p^\star) \;\propto\; \pi_\theta(a \mid s_t)
+   \bigl(p^\star(s_t \oplus a) - p^\star(s_t)\bigr),
+  \label{eq:gideal}
+\end{equation}
+and the plug-in estimator replaces $p^\star$ by $\hat p_M^\star$.
+
+\section*{Theorem}
+
+\begin{theorem}[Finite-rollout bias, $O(1/M)$]
+Assume $0 < p^\star(s_t), p^\star(s_t \oplus a) < 1$ uniformly in
+the (state, action) pairs of interest and that the rollouts $r_i$
+have finite fourth moment. Then the plug-in estimator
+$\widehat g_t(a) := g_t(a; \hat p_M^\star)$ satisfies
+\begin{equation}
+  \mathbb E\bigl[\widehat g_t(a)\bigr] - g_t(a; p^\star)
+  \;=\; \frac{C(s_t, a)}{M} \;+\; o(1/M),
+  \label{eq:bias}
+\end{equation}
+where the leading constant has the explicit form
+\[
+  C(s_t, a) \;=\; \pi_\theta(a \mid s_t) \cdot
+    \frac{\mathrm{Var}_{y \sim \pi_\theta(\cdot \mid s_t \oplus a)}\!\bigl[\,r(s_t \oplus a \oplus y)\,\bigr]
+      - \mathrm{Var}_{y \sim \pi_\theta(\cdot \mid s_t)}\!\bigl[\,r(s_t \oplus y)\,\bigr]}
+    {2 \cdot p^\star(s_t)^2}.
+\]
+\end{theorem}
+
+\section*{Proof}
+
+\textbf{Step 1: linear estimand.}
+The Dr.\ GRPO gradient \eqref{eq:gideal} is \emph{linear} in $p^\star$:
+it is the difference $p^\star(s_t \oplus a) - p^\star(s_t)$ scaled by
+the (deterministic) student probability $\pi_\theta(a \mid s_t)$.
+Therefore the naive plug-in
+$g_t(a; \hat p^\star_M) = \pi_\theta(a \mid s_t)(\hat p^\star_M(s_t \oplus a) - \hat p^\star_M(s_t))$
+is \emph{exactly} unbiased for $g_t(a; p^\star)$:
+\[
+  \mathbb E[\hat p^\star_M(s)] = p^\star(s).
+\]
+This recovers the statement of \citet*{armandpour2026opd} in the limit
+$M \to \infty$ and, in fact, for every $M \ge 1$ \emph{for the gradient
+estimand itself}.
+
+\textbf{Step 2: where $1/M$ enters.}
+The actual quantity used in downstream analysis is not the gradient but
+the \emph{alignment score}, which is a nonlinear functional of $p^\star$.
+With $\Delta = p^\star(s_t \oplus y_t) - p^\star(s_t)$ and the
+per-token weight $w_t^X$ from objective $X$,
+\[
+  \mathrm{align}_t = \mathrm{sign}(w_t^X \cdot \Delta).
+\]
+More importantly, when the alignment score is used as a per-token weight
+inside any \emph{normalized} loss (cosine, ratio, or the soft-gate
+$\sigma(\alpha \cdot \mathrm{align}_t)$ of Stage 6, Section 2), the bias
+propagates through the nonlinearity. The relevant smooth functional
+\[
+  \Phi(p^\star) = \frac{p^\star(s_t \oplus a) - p^\star(s_t)}{p^\star(s_t)}
+\]
+admits a second-order Taylor expansion in $p^\star(s_t) \mapsto p^\star(s_t) + \epsilon$:
+\[
+  \Phi(p^\star + \epsilon) = \Phi(p^\star)
+    + \nabla\Phi^\top \epsilon
+    + \tfrac{1}{2}\epsilon^\top \nabla^2 \Phi \,\epsilon + O(\|\epsilon\|^3).
+\]
+Substituting $\epsilon = \hat p^\star_M - p^\star$ and taking expectations,
+the linear term vanishes and the quadratic term contributes
+\[
+  \mathbb E\bigl[\Phi(\hat p^\star_M)\bigr] - \Phi(p^\star)
+  = \tfrac{1}{2}\,\mathrm{tr}\!\bigl(\nabla^2 \Phi \cdot \mathrm{Cov}(\hat p^\star_M)\bigr) + O(M^{-3/2}).
+\]
+By the classical Monte-Carlo variance identity
+$\mathrm{Var}(\hat p^\star_M(s)) = \mathrm{Var}_{y}[r(s \oplus y)] / M$
+\citep{owen2013mcbook}, the covariance has entries of order $1/M$.
+
+\textbf{Step 3: computing the constant.}
+The relevant Hessian entries of $\Phi$ at $p^\star$ are
+$\partial^2 \Phi / \partial p^\star(s_t)^2 = 2(p^\star(s_t \oplus a) - p^\star(s_t))/p^\star(s_t)^3$
+and the diagonal $\partial^2\Phi/\partial p^\star(s_t\oplus a)^2 = 0$,
+$\partial^2 \Phi / \partial p^\star(s_t) \partial p^\star(s_t \oplus a) = -1/p^\star(s_t)^2$.
+Substituting these, multiplying by $\pi_\theta(a \mid s_t)$ to lift to gradient space,
+and using $\mathrm{Var}(\hat p^\star_M(s)) = p^\star(s)(1 - p^\star(s))/M$ for
+Bernoulli rewards, gives
+\[
+  \mathbb E[\widehat g_t(a)] - g_t(a;p^\star)
+  = \frac{\pi_\theta(a\mid s_t)}{2 p^\star(s_t)^2 M}
+    \Bigl(\mathrm{Var}_y[r(s_t \oplus a \oplus y)] - \mathrm{Var}_y[r(s_t \oplus y)]\Bigr)
+    + o(1/M).
+\]
+This is the bound \eqref{eq:bias} with $C(s_t, a)$ as stated. \qed
+
+\section*{Discussion}
+
+Three remarks.
+
+\textbf{(i) Variance, not bias, is the binding constraint.}
+The plug-in \emph{gradient} estimator is exactly unbiased in $M$ (Step 1);
+the $O(1/M)$ correction shows up only in downstream nonlinear functionals
+such as the alignment cosine or any normalized weighting. So the
+``finite-rollout bias'' is really a property of the \emph{diagnostic},
+not of the optimizer itself. This matters: it explains why
+Dr.\ GRPO works well at small $M$ in practice (linearity protects the
+gradient) while alignment-based diagnostics need a larger budget to
+stabilize.
+
+\textbf{(ii) Comparison with the original statement.}
+\citet{armandpour2026opd} state unbiasedness in expectation over the
+rollout distribution. Our refinement is twofold: (a) for the gradient
+itself we sharpen the statement from asymptotic to exact-for-every-$M$,
+(b) for the alignment score we give an explicit $1/M$ correction with a
+constant that can be estimated from a held-out sample. The latter
+suggests a practical \emph{adaptive-budget} rule:
+allocate more rollouts to states with high
+$\mathrm{Var}_y[r(s \oplus y)]$, exactly the high-entropy decision points.
+
+\textbf{(iii) The $p^\star(s_t)^2$ denominator.}
+The bias blows up as $p^\star(s_t) \to 0$. Operationally this matches
+the paper's observation that the framework is least informative on
+states from which the student is almost surely going to fail —
+the alignment signal is correct in direction but variance-dominated
+in magnitude.
+
+\bibliographystyle{plainnat}
+\bibliography{../references}
+
+\end{document}

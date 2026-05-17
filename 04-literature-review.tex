@@ -1,0 +1,222 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+\usepackage{booktabs}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+\title{Per-Token Diagnostic Frameworks for On-Policy Distillation:\\
+A Literature Review around Armandpour et al.\ (2026)}
+\author{}
+\date{}
+
+\iffalse
+This .tex is a standalone literature review. Comments live only inside
+iffalse...fi to avoid leaking into the rendered PDF. References resolved
+through references.bib via natbib. Compiles under pdflatex (no fontspec).
+\fi
+
+\begin{document}
+\maketitle
+
+\section*{1. Notation}
+
+We adopt the symbols used throughout the paper. The student is an autoregressive
+language model $\pi_\theta$; the teacher $\pi_T$ conditions on a privileged
+context $s^+$ (typically the student prefix plus a correct trace, summary, or
+contrastive demonstration).
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning \\
+\midrule
+$\pi_\theta(a \mid s)$ & Student policy over token vocabulary $V$. \\
+$\pi_T(a \mid s^+)$ & Teacher policy on privileged context $s^+ \supseteq s$. \\
+$s_t = (\text{prompt}, y_{0:t})$ & Student state at decoding step $t$. \\
+$r(y_{0:T}) \in \{0,1\}$ & Binary verifier reward on the completed rollout. \\
+$p^\star(s_t) := \mathbb{E}_{y_{t:T} \sim \pi_\theta}[\, r \mid s_t \,]$ & Success probability under the student's own continuation. \\
+$g_t^{\mathrm{ideal}}$ & Ideal per-token gradient at step $t$ (Eq.~\ref{eq:ideal}). \\
+$\mathrm{align}_t^X := \cos(g_t^{\mathrm{ideal}}, g_t^X)$ & Gradient alignment score for objective $X$. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{2. Background}
+
+\paragraph{KL-regularized RL for language models.} Modern post-training of LLMs
+descends from the RLHF formalism of \citet{christiano2017deep} and
+\citet{ouyang2022instructgpt}, in which a policy $\pi_\theta$ is optimized
+against a learned reward subject to a Kullback--Leibler penalty against an SFT
+reference. The dominant optimizer in the open literature is PPO
+\citep{schulman2017ppo}; direct-preference variants such as DPO
+\citep{rafailov2023dpo} eliminate the reward model altogether. A condensed
+derivation is given in the
+\href{https://github.com/pleyva2004/first-principles-to-llms/blob/main/chapters/ch28/content.md}{first-principles-to-llms chain, Chapter~28}.
+
+\paragraph{Group-relative policy optimization.} GRPO
+\citep{shao2024grpo} replaces PPO's learned value baseline with a per-prompt
+group average over $K$ sampled rollouts, eliminating the need for a critic.
+The DeepSeek-R1 report \citep{deepseek2025r1} demonstrated that this objective
+scales to verifier-rewarded reasoning. \citet{liu2025drgrpo} subsequently
+identified two biases in GRPO's per-token normalization and introduced
+\emph{Dr.~GRPO}, a token-level variant whose advantage estimator is, as
+Armandpour et al.\ formalize, an unbiased estimator of the ideal per-token
+gradient. Chain
+\href{https://github.com/pleyva2004/first-principles-to-llms/blob/main/chapters/ch31/content.md}{Chapter~31}
+provides the underlying policy-gradient and GRPO derivations.
+
+\paragraph{On-policy distillation.} Classical knowledge distillation
+\citep{hinton2015distilling} fits a student to a teacher's offline outputs.
+The on-policy family instead samples rollouts from the student and uses the
+teacher as a per-token critic. Generalized KD \citep{agarwal2024gkd} uses
+the forward KL with an importance weight; MiniLLM \citep{gu2023minillm}
+uses the reverse KL; the Thinking Lab note \citep{thinkinglab2025} introduces
+a single-sample reverse-KL estimator suitable for long reasoning chains.
+
+\paragraph{The open question.} Across these objectives, the field lacked a
+principled way to ask: for a given (student, task, teacher-context)
+configuration, does the per-token signal point in a useful direction?
+\citet{armandpour2026opd} answer this with a training-free diagnostic.
+
+\section*{3. Method}
+
+\paragraph{Setup.} Causal language modelling is a finite-horizon MDP with state
+$s_t$ the prompt plus emitted prefix, deterministic transitions, and a binary
+terminal reward.
+
+\paragraph{The ideal per-token gradient.} Define the per-state success
+probability $p^\star(s_t) := \mathbb{E}_{y_{t:T} \sim \pi_\theta}[\, r \mid s_t \,]$,
+which obeys $p^\star(s_t) = \sum_a \pi_\theta(a \mid s_t)\, p^\star(s_t \oplus a)$.
+Differentiating with respect to the logit $\ell_\theta(a \mid s_t)$ via the
+softmax identity yields
+\begin{equation}
+g_t^{\mathrm{ideal}}(a) := \frac{\partial p^\star(s_t)}{\partial \ell_\theta(a \mid s_t)}
+= \pi_\theta(a \mid s_t)\,\bigl(p^\star(s_t \oplus a) - p^\star(s_t)\bigr).
+\label{eq:ideal}
+\end{equation}
+The bracket is a per-token advantage in success-probability space.
+
+\paragraph{Unbiasedness of Dr.~GRPO.} The Dr.~GRPO per-token gradient with
+group-mean advantage $\hat A$ has the form
+$g_t^{\mathrm{Dr.GRPO}}(a) \propto \hat A \cdot
+(\mathbf{1}[a = y_t] - \pi_\theta(a \mid s_t))$. Taking expectation over $y_t$
+and the remaining rollout, $\mathbb{E}[\hat A \mid y_t]$ collapses to
+$p^\star(s_t \oplus y_t) - p^\star(s_t)$, so that
+$\mathbb{E}[g_t^{\mathrm{Dr.GRPO}}(a)] \propto g_t^{\mathrm{ideal}}(a)$, up to a
+learning-rate-absorbable constant.
+
+\paragraph{A shared local structure.} The paper proves that the four studied
+objectives all produce per-token gradients of the form
+\begin{equation}
+g_t^X(a) = w_t^X \cdot \bigl(\mathbf{1}[a = y_t] - \pi_\theta(a \mid s_t)\bigr),
+\label{eq:localform}
+\end{equation}
+differing only in the scalar weight $w_t^X$: for Dr.~GRPO,
+$w_t = \hat A$; for GKD, $w_t = \pi_T(y_t \mid s_t^+)/\pi_\theta(y_t \mid s_t)$;
+for MiniLLM and Thinking Lab, $w_t = \log \pi_T(y_t \mid s_t^+) - \log \pi_\theta(y_t \mid s_t)$.
+Substituting into the cosine yields
+$\mathrm{align}_t^X = \mathrm{sign}\bigl(w_t^X \cdot (p^\star(s_t \oplus y_t) - p^\star(s_t))\bigr)$;
+the alignment score reduces to a per-token sign-agreement test between the
+teacher's preference and the true success gap.
+
+\paragraph{Targeted-rollout algorithm.} Estimating $p^\star(s_t)$ at every $t$
+naively costs $O(T \cdot M)$. The paper instead allocates an
+exponentially-spaced grid of anchor states across the rollout; each window of
+size $2^k$ receives a budget proportional to $1/2^k$, so total cost is $O(B)$
+for chosen budget $B$ and roughly equal variance per depth decade.
+
+\section*{4. Empirical findings}
+
+The empirical sweep uses Qwen3-0.6B and Qwen3-1.7B as students on BoolQ, MMLU,
+and two harder math subsets, against 8 teacher configurations forming a
+$\{\text{self}, \text{external-32B}\} \times \{\text{raw}, \text{summarized}\}
+\times \{\text{1 correct}, \text{1 correct + 1 wrong}\}$ grid. Three
+falsifiable headline claims emerge:
+
+\begin{enumerate}
+\item \textbf{Failing-rollout reliability.} Distillation gradients show sharply
+positive alignment with the ideal on tokens drawn from \emph{incorrect}
+rollouts and near-chance alignment on \emph{correct} rollouts. When the
+student is already on-track, the teacher's per-token preference becomes noisy.
+This is the framework's strongest universal claim.
+
+\item \textbf{Capacity~$\times$~context interaction.} Summarized teacher
+contexts roughly double the alignment for Qwen3-1.7B but slightly hurt
+Qwen3-0.6B; the external 32B teacher helps Qwen3-0.6B on simple tasks but
+hurts on hard math. The paper offers a \emph{comprehensibility hypothesis}:
+the per-token signal is useful only when the student can parse the privileged
+context.
+
+\item \textbf{No universal recipe.} Contrastive examples hurt simple reasoning
+but help on hard math; summarized contexts help simple, hurt hard. The
+optimal configuration is task- and capacity-dependent, falsifying the
+implicit assumption of a one-size teacher.
+\end{enumerate}
+
+\section*{5. Position in the literature}
+
+\paragraph{Within the OPSD family.} GKD \citep{agarwal2024gkd}, MiniLLM
+\citep{gu2023minillm}, and the Thinking Lab single-sample estimator
+\citep{thinkinglab2025} each propose a particular per-token weight; Eq.~\ref{eq:localform}
+exhibits them as members of one family whose differences reduce to scalar
+weighting. \citet{armandpour2026opd} is the first framework to compare them
+under a common objective benchmark.
+
+\paragraph{SDAR as a hard-threshold special case.} \citet{sdar2026} introduce
+a gated OPSD loss for multi-turn agentic RL whose gate keeps only tokens with
+positive teacher--student log-ratio. Read through the diagnostic framework,
+the SDAR gate is a hard-threshold version of the per-token alignment proxy
+that Armandpour et al.\ measure continuously; the two papers are mutually
+reinforcing. The companion study repository lives at
+\href{https://github.com/pleyva2004/self-distilled-agentic-reinforcement-learning}{pleyva2004/self-distilled-agentic-reinforcement-learning}.
+
+\paragraph{On-policy RL.} The unbiasedness result locates Dr.~GRPO precisely
+within the policy-gradient family of \citet{schulman2017ppo} and
+\citet{shao2024grpo}: the per-token GRPO baseline is, modulo a scalar, an
+unbiased Monte~Carlo estimator of the success-probability gradient. The
+KL-regularized landscape of \citet{ouyang2022instructgpt} and
+\citet{rafailov2023dpo} provides the surrounding regularization in which
+distillation objectives are applied.
+
+\paragraph{Reasoning-LLM pipelines.} Production reasoning models including
+Qwen3 \citep{qwen3-2025}, MiMo, and GLM-5 all incorporate OPSD-style stages.
+The diagnostic framework provides a way to audit such configurations
+offline, before paying for training runs.
+
+\section*{6. Discussion}
+
+The contribution is methodological rather than algorithmic. By formalizing
+the ideal per-token gradient and showing that disparate objectives share a
+common local structure, the paper turns the question of \emph{which teacher
+configuration to use} from a training-time A/B test into a measurement
+problem solvable with bounded rollout budget. Practical implication: pipeline
+designers can sweep teacher choices, context formats, and rollout splits
+\emph{offline}, retaining only configurations whose alignment is high on the
+intended subset of tokens (most plausibly the failing-rollout slice).
+
+Two limitations are load-bearing. First, $p^\star$ is well-defined only under
+a binary, cheap verifier; chat-style and agentic tasks with learned reward
+models do not admit the framework without substituting a noisy estimator
+that may distort the alignment measurement. Second, although the alignment
+score is computed per token, the paper uses it only as an offline auditor;
+incorporating per-token alignment into the training-time objective as a
+soft mask or gate (in the spirit of \citealp{sdar2026}) is left open.
+
+\section*{7. See also}
+
+\begin{itemize}
+\item KL-regularized RLHF and DPO foundations:
+\href{https://github.com/pleyva2004/first-principles-to-llms/blob/main/chapters/ch28/content.md}{first-principles-to-llms Chapter~28}.
+\item Policy gradient, GRPO, and the RLHF--DPO bridge:
+\href{https://github.com/pleyva2004/first-principles-to-llms/blob/main/chapters/ch31/content.md}{Chapter~31}.
+\item Gated OPSD for multi-turn agentic RL:
+\href{https://github.com/pleyva2004/self-distilled-agentic-reinforcement-learning}{SDAR study repository} \citep{sdar2026}.
+\end{itemize}
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
